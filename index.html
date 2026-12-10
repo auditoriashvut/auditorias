@@ -293,7 +293,7 @@ function conectar(){var url=$("#cfgUrl").value.trim(),clave=$("#cfgClave").value
 function vInicio(){
   var conf=S.conf;
   var enCurso=S.auds.filter(function(a){return a.estado!=="finalizada";}).sort(function(a,b){return b.creado.localeCompare(a.creado);});
-  var fin=S.auds.filter(function(a){return a.estado==="finalizada";}).sort(function(a,b){return b.finalizado.localeCompare(a.finalizado);});
+  var fin=S.auds.filter(function(a){return a.estado==="finalizada"&&!borradaEnDrive(a);}).sort(function(a,b){return b.finalizado.localeCompare(a.finalizado);});
   var pend=fin.filter(function(a){return estadoSync(a)!=="subida";}).length+S.notas.filter(function(n){return !n.synced;}).length;
   var grupos={};conf.formatos.forEach(function(f){(grupos[f.carpeta||"Otros formatos"]=grupos[f.carpeta||"Otros formatos"]||[]).push(f);});
   var abierto=S.carpetaAbierta;
@@ -304,15 +304,17 @@ function vInicio(){
           '<span>'+f.items.length+' ítems'+(f.columnas.length>1?' · '+esc(f.columnas.join(", ")):'')+'</span></div></div>'+
           '<button type="button" class="pri" data-act="nueva" data-id="'+esc(f.id)+'">Nueva auditoría</button></div>';}).join("")+'</div>':'')+'</section>';}).join("");
   function fila(a){var r=resumen(a),m=a.meta||{},es=estadoSync(a);var quien=m.funcionario||m.servicio||"";
-    var chip=a.estado!=="finalizada"?'<span class="chip warn">En curso</span>':es==="subida"?'<span class="chip ok">Subida a Drive</span>':'<span class="chip bad">Pendiente de subir</span>';
+    var chip=(a.estado!=="finalizada"?'<span class="chip warn">En curso</span>':es==="subida"?'<span class="chip ok">Subida a Drive</span>':'<span class="chip bad">Pendiente de subir</span>')+(a.estado==="finalizada"&&!firmaEstado({id:a.id}).firmada?'<span class="chip warn">Pendiente de firma</span>':'');
     return '<div class="li"><div class="main"><h3>'+esc(a.formato.nombre)+'</h3><div class="row small muted">'+chip+'<span>'+esc(a.formato.carpeta||"")+'</span><span>'+esc(fechaCO(m.fecha))+(quien?' · '+esc(quien):'')+'</span><span>'+(a.fotos||[]).length+' fotos</span></div></div>'+
       '<span class="pct">'+sem(r.total.pct,false)+'</span><button type="button" data-act="'+(a.estado==="finalizada"?"ver":"continuar")+'" data-id="'+esc(a.id)+'">'+(a.estado==="finalizada"?"Ver":"Continuar")+'</button></div>';}
   var syncTxt=S.syncing?esc(S.prog||"Sincronizando…"):pend?pend+(pend===1?" elemento pendiente de subir":" elementos pendientes de subir"):"Todo está en Drive";
   app.innerHTML='<section class="panel sync"><div class="st"><span class="small muted">Sincronización con Drive</span><b>'+syncTxt+'</b>'+
     '<span class="small muted">'+(S.lastSync?"Última: "+esc(fechaHora(S.lastSync)):"Aún no se ha sincronizado")+(online()?"":" · Conéctese a wifi para subir")+'</span>'+
+    (enCurso.length?'<span class="small" style="color:#8a3b00"><b>'+enCurso.length+(enCurso.length===1?' auditoría sin finalizar':' auditorías sin finalizar')+'</b>: no se suben a Drive hasta oprimir Finalizar.</span>':'')+
     (S.syncing?'<div class="prog"><i id="progBar" style="width:'+(S.progPct||0)+'%"></i></div>':'')+'</div>'+
     '<button type="button" class="pri" data-act="sync"'+(S.syncing||!online()?' disabled':'')+'>Sincronizar</button></section>'+
-    (enCurso.length?'<section style="display:flex;flex-direction:column;gap:10px"><h2>En curso</h2><div class="list">'+enCurso.map(fila).join("")+'</div></section>':'')+
+    (function(){var n=filasRegistro().filter(function(r){return firmaEstado(r).pendiente;}).length;return n?'<section class="panel"><div class="row" style="justify-content:space-between;align-items:center"><span><b>'+n+(n===1?' auditoría pendiente de firma':' auditorías pendientes de firma')+'</b> <span class="small muted">· de todas las auditoras y equipos</span></span><button type="button" data-act="verpendfirma">Ver listado</button></div></section>':'';})()+
+    (enCurso.length?'<section style="display:flex;flex-direction:column;gap:10px"><h2>En curso · sin finalizar (no se suben a Drive hasta finalizarlas)</h2><div class="list">'+enCurso.map(fila).join("")+'</div></section>':'')+
     '<section style="display:flex;flex-direction:column;gap:10px"><h2>Formatos por servicio</h2>'+(conf.formatos.length?fmtHtml:'<div class="empty">No hay formatos activos. Agréguelos en la hoja "Formatos" y sincronice.</div>')+'</section>'+
     '<section style="display:flex;flex-direction:column;gap:10px"><h2>Finalizadas en esta tablet</h2>'+(fin.length?'<div class="list">'+fin.slice(0,60).map(fila).join("")+'</div>':
       '<div class="empty">Aún no hay auditorías finalizadas. Elija un formato y toque <b>Nueva auditoría</b>. Funciona sin internet; al volver al wifi toque <b>Sincronizar</b>.</div>')+'</section>';}
@@ -407,10 +409,12 @@ function finalizar(){var a=S.aud,f=a.formato,m=a.meta,r=resumen(a),falta=[];
   if(S.confirm!=="fin"){S.confirm="fin";
     $("#confirmHost").innerHTML='<div class="confirm"><b>Al finalizar, esta auditoría queda bloqueada y no se podrá modificar.</b>'+
       (r.total.pend?'<p>Hay '+r.total.pend+' ítems sin responder: quedarán en blanco'+(f.calculo!=="proporcion"?' y cuentan como no cumplidos en el %':'')+'.</p>':'')+
-      (S.sigDirty?'':'<p>No hay firma del auditado.</p>')+'<p>Si después encuentra un error, solo podrá agregar una nota aclaratoria.</p>'+
-      '<div class="row"><button type="button" class="pri" data-act="finalizar">Sí, finalizar y bloquear</button><button type="button" data-act="cancelconfirm">Seguir auditando</button></div></div>';
+      (S.sigDirty?'':'<p><b>No hay firma del auditado.</b> Puede finalizar igual: la auditoría se sube a Drive y queda marcada como <b>pendiente de firma</b>. La firma se agrega después en Registro → Detalle → Agregar firma del auditado (desde la tablet o el celular).</p>')+'<p>Si después encuentra un error, solo podrá agregar una nota aclaratoria.</p>'+
+      '<div class="row"><button type="button" class="pri" data-act="finalizar">'+(S.sigDirty?'Sí, finalizar y bloquear':'Sí, finalizar (queda pendiente de firma)')+'</button><button type="button" data-act="cancelconfirm">Seguir auditando</button></div></div>';
     $("#confirmHost").scrollIntoView({behavior:"smooth",block:"center"});return;}
   S.confirm=null;toast("Finalizando…",8000);var cv=$("#sig");
+  if(!(cv&&S.sigDirty)){var nP={id:uid(),auditId:a.id,texto:"Pendiente de firma del auditado: la auditoría se cerró sin firma el "+fechaHora(new Date().toISOString())+".",autor:m.evaluador||"",fecha:new Date().toISOString(),carpeta:f.carpeta,formato:f.nombre,quien:m.funcionario||m.servicio,dispositivo:S.cfg.dispositivo,synced:false};
+    DB.put("notas",nP).then(function(){S.notas.push(nP);});}
   var pFirma=(cv&&S.sigDirty)?new Promise(function(res){cv.toBlob(res,"image/png");}).then(function(b){return blobHash(b).then(function(h){var id="firma_"+a.id;return DB.put("blob",b,id).then(function(){a.firma={id:id,h:h};});});}):Promise.resolve();
   pFirma.then(function(){var now=new Date();a.meta.horaFin=hora(now);a.finalizado=now.toISOString();a.estado="finalizada";a.firmante=($("#firmante")||{}).value||a.firmante||"";delete a.obsAbierta;
     Object.keys(a.obs||{}).forEach(function(x){if(!String(a.obs[x]).trim())delete a.obs[x];});Object.keys(a.colItem||{}).forEach(function(x){if(!String(a.colItem[x]).trim())delete a.colItem[x];});
@@ -445,7 +449,7 @@ function vVer(){var a=S.aud,f=a.formato,r=resumen(a),m=a.meta,es=estadoSync(a),u
     (!a.firma&&!firmaEstado({id:a.id}).firmada?'<section class="panel"><h3>Firma pendiente del auditado</h3><p class="small muted">Para cuando el auditado no estaba presente al cerrar la auditoría (por ejemplo, en auditorías de tiempo vencido). Las respuestas y el % no cambian. Queda registrada la fecha y hora de la firma y, una vez guardada, la firma también queda bloqueada.</p>'+
       '<label class="f">Nombre de quien firma<input id="firmante" value="'+esc(a.firmante||m.funcionario||"")+'"></label>'+
       '<canvas class="sig" id="sig"></canvas><div class="row"><button type="button" data-act="limpiarfirma">Borrar trazo</button><button type="button" class="pri" data-act="firmapost">Guardar firma y bloquear</button></div><div id="confirmHost"></div></section>'
-     :(a.firmaPosterior?'<section class="panel"><h3>Firma del auditado</h3><p>Firmada por <b>'+esc(a.firmaPosterior.firmante)+'</b> el '+esc(fechaHora(a.firmaPosterior.fecha))+', posterior al cierre de la auditoría. '+(a.firmaPosterior.pendiente?'Pendiente de subir a Drive.':'El PDF con la firma está en Drive, en la carpeta de evidencias.')+'</p></section>':''))+
+     :(a.firmaPosterior?'<section class="panel"><h3>Firma del auditado</h3><p>Firmada por <b>'+esc(a.firmaPosterior.firmante)+'</b> el '+esc(fechaHora(a.firmaPosterior.fecha))+', posterior al cierre de la auditoría. '+(a.firmaPosterior.pendiente?'Pendiente de subir a Drive.':'El PDF de Drive ya es la versión firmada.')+'</p></section>':''))+
     '<section class="panel"><h3>Notas aclaratorias</h3><p class="small muted">La auditoría no se modifica. Si hay un error, deje aquí la aclaración: queda con fecha, hora y autor, y se sube a Drive.</p>'+
       notas.map(function(n){return '<div class="nota"><div class="small muted">'+esc(fechaHora(n.fecha))+' · '+esc(n.autor)+(n.synced?' · en Drive':' · pendiente de subir')+'</div><div>'+esc(n.texto).replace(/\n/g,"<br>")+'</div></div>';}).join("")+
       '<div class="grid"><label class="f">Autor de la nota<select id="notaAutor">'+opcionesPersonal("auditor","")+'</select></label></div>'+
@@ -459,11 +463,13 @@ function agregarNota(){var t=($("#notaTxt").value||"").trim(),autor=$("#notaAuto
   DB.put("notas",n).then(function(){S.notas.push(n);toast("Nota agregada.");vVer();if(online())sincronizar();});}
 function firmaEstado(r){var ns=((S.datos&&S.datos.notas)||[]).concat(S.notas||[]).filter(function(n){return n.auditId===r.id&&/^Firma del auditado \(/.test(n.texto||"");});
   var la=S.auds.find(function(x){return x.id===r.id;});if(la&&la.firma)return {firmada:true,txt:la.firmaPosterior?"agregada el "+fechaHora(la.firmaPosterior.fecha)+" por "+la.firmaPosterior.firmante+", posterior al cierre.":"firmó al cierre ("+(la.firmante||"")+")."};
-  if(ns.length)return {firmada:true,txt:"agregada el "+fechaHora(ns[0].fecha)+", posterior al cierre (ver nota aclaratoria)."};return {firmada:false};}
+  if(ns.length)return {firmada:true,txt:"agregada el "+fechaHora(ns[0].fecha)+", posterior al cierre (ver nota aclaratoria)."};
+  var np=((S.datos&&S.datos.notas)||[]).concat(S.notas||[]).some(function(n){return n.auditId===r.id&&/^Pendiente de firma del auditado/.test(n.texto||"");});
+  return {firmada:false,pendiente:np||!!(la&&la.estado==="finalizada"),txt:"pendiente."};}
 function vFirmar(){var r=S.firmaReg;if(!r){go("registro");return;}
   app.innerHTML=cabecera("Firma del auditado","Auditoría ya subida a Drive")+
     '<section class="panel"><h3>'+esc(r.formato)+'</h3><p>'+esc(fechaCO(r.fecha))+' · '+esc(r.evaluado||"—")+' · Auditor: '+esc(r.evaluador||"—")+' · '+sem(r.pct)+'</p>'+
-    '<p class="small muted">Use esta opción solo si el auditado <b>no firmó</b> al cerrar la auditoría (por ejemplo, en auditorías de tiempo vencido). La auditoría no se modifica: las respuestas y el % quedan iguales. Se guarda en Drive, en la carpeta de evidencias, una <b>constancia de firma</b> en PDF con la fecha y hora en que se firma, y queda una nota aclaratoria. Una vez guardada no se puede cambiar.</p>'+
+    '<p class="small muted">Use esta opción solo si el auditado <b>no firmó</b> al cerrar la auditoría (por ejemplo, en auditorías de tiempo vencido). La auditoría no se modifica: las respuestas y el % quedan iguales. El PDF de la auditoría en Drive se <b>reemplaza por la versión firmada</b> (con la fecha y hora de la firma), así queda un solo PDF, y se registra una nota aclaratoria. Una vez guardada no se puede cambiar.</p>'+
     '<label class="f">Nombre de quien firma<input id="firmante" value="'+esc(r.funcionario||r.evaluado||"")+'"></label>'+
     '<canvas class="sig" id="sig"></canvas><div class="row"><button type="button" data-act="limpiarfirma">Borrar trazo</button><button type="button" class="pri" data-act="firmaregok">Guardar firma y bloquear</button><button type="button" data-act="firmaregno">Cancelar</button></div><div id="confirmHost"></div></section>';
   initSig();}
@@ -482,15 +488,22 @@ function firmaRegistro(){var r=S.firmaReg,cv=$("#sig"),nom=(($("#firmante")||{})
   if(!cv||!S.sigDirty){toast("Falta la firma: pida al auditado que firme en el recuadro.",4000);return;}if(!nom){toast("Escriba el nombre de quien firma.");return;}
   if(!online()){toast("Se necesita internet para guardar la firma en Drive.",4000);return;}if(!window.jspdf){toast("No cargó el generador de PDF. Recargue la app con internet.",4000);return;}
   if(S.confirm!=="firmareg"){S.confirm="firmareg";$("#confirmHost").innerHTML='<div class="confirm"><b>¿Guardar la firma de '+esc(nom)+'?</b><p>Confirme que el auditado no firmó al cerrar la auditoría. Queda registrada con la fecha y hora de hoy y no se podrá cambiar.</p><div class="row"><button type="button" class="pri" data-act="firmaregok">Sí, guardar y bloquear</button><button type="button" data-act="cancelconfirm">Cancelar</button></div></div>';return;}
-  S.confirm=null;toast("Guardando la firma en Drive…",15000);var ahora=new Date().toISOString(),png;
-  new Promise(function(res){cv.toBlob(res,"image/png");}).then(function(b){png=b;return new Promise(function(res){var fr=new FileReader();fr.onload=function(){var im=new Image();im.onload=function(){res({data:fr.result,w:im.naturalWidth,h:im.naturalHeight});};im.src=fr.result;};fr.readAsDataURL(b);});})
-  .then(function(img){var pdf=constanciaFirmaPDF(r,nom,img,ahora);return b64(png).then(function(d){return post({action:"archivo",auditId:r.id,nombre:"firma_auditado_posterior.png",mime:"image/png",data:d});})
-      .then(function(){return b64(pdf);}).then(function(d){return post({action:"archivo",auditId:r.id,nombre:"Constancia de firma del auditado.pdf",mime:"application/pdf",data:d});});})
-  .then(function(){var n={id:uid(),auditId:r.id,texto:"Firma del auditado ("+nom+") registrada el "+fechaHora(ahora)+", posterior al cierre de la auditoría. Las respuestas y el % de cumplimiento no cambian. La constancia de firma en PDF está en la carpeta de evidencias.",
+  S.confirm=null;toast("Preparando el PDF firmado…",30000);var ahora=new Date().toISOString(),a,ids=[];
+  post({action:"paquete",auditId:r.id}).then(function(pq){if(!pq||!pq.ok)throw new Error(pq&&pq.error||"no se pudo leer la auditoría en Drive");
+      a=JSON.parse(pq.datos);var porNombre={};(pq.archivos||[]).forEach(function(x){porNombre[x.nombre]=x;});
+      var ps=(a.fotos||[]).map(function(p,ix){var x=porNombre[nombreFoto(a,p,ix)];if(!x)return null;ids.push(p.id);return DB.put("blob",b64aBlob(x.data,x.mime),p.id);});
+      return Promise.all(ps);})
+  .then(function(){a.fotos=(a.fotos||[]).filter(function(p){return ids.indexOf(p.id)>=0;});return new Promise(function(res){cv.toBlob(res,"image/png");});})
+  .then(function(png){return blobHash(png).then(function(h){var id="firma_"+a.id;ids.push(id);return DB.put("blob",png,id).then(function(){a.firma={id:id,h:h};a.firmante=nom;a.firmaPosterior={fecha:ahora,firmante:nom,h:h,pendiente:false};return b64(png);});});})
+  .then(function(fd){return construirPDF(a).then(function(pdf){return b64(pdf);}).then(function(pd){toast("Subiendo el PDF firmado…",30000);return post({action:"pdfFirmado",auditId:r.id,pdf:pd,firma:fd});});})
+  .then(function(res){if(!res||!res.ok)throw new Error(res&&res.error||"no se pudo guardar");r.pdf=res.pdfUrl||r.pdf;
+    var n={id:uid(),auditId:r.id,texto:"Firma del auditado ("+nom+") registrada el "+fechaHora(ahora)+", posterior al cierre de la auditoría. Las respuestas y el % de cumplimiento no cambian. El PDF de la auditoría se reemplazó por la versión firmada.",
       autor:r.evaluador||"",fecha:ahora,carpeta:r.carpeta,formato:r.formato,quien:r.evaluado,dispositivo:S.cfg.dispositivo,synced:false};
     return post({action:"nota",nota:n}).then(function(){n.synced=true;return DB.put("notas",n);}).then(function(){S.notas.push(n);});})
-  .then(function(){toast("Firma guardada en Drive.",4000);S.regSel=r.id;S.firmaReg=null;go("registro");})
-  .catch(function(e){toast("No se pudo guardar la firma: "+(e&&e.message||"sin conexión")+". Intente de nuevo.",6000);});}
+  .then(function(){ids.forEach(function(id){DB.del&&DB.del("blob",id);});toast("Firma guardada. El PDF de Drive ya es la versión firmada.",5000);S.regSel=r.id;S.firmaReg=null;go("registro");descargarDatos().then(function(){if(S.view==="registro")render();}).catch(function(){});})
+  .catch(function(e){ids.forEach(function(id){DB.del&&DB.del("blob",id);});var msg=String(e&&e.message||"sin conexión");
+    toast(/desconocida/i.test(msg)?"Falta actualizar el código del servidor (versión 3.8) para firmar desde este equipo.":"No se pudo guardar la firma: "+msg+". Intente de nuevo.",7000);});}
+function b64aBlob(d,mime){var bin=atob(d),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type:mime||"image/jpeg"});}
 function firmaPosterior(){var a=S.aud,cv=$("#sig"),nom=(($("#firmante")||{}).value||"").trim();
   if(a.firma||firmaEstado({id:a.id}).firmada){toast("Esta auditoría ya tiene firma.");return;}if(!cv||!S.sigDirty){toast("Falta la firma: pida al auditado que firme en el recuadro.",4000);return;}if(!nom){toast("Escriba el nombre de quien firma.");return;}
   if(S.confirm!=="firmapost"){S.confirm="firmapost";$("#confirmHost").innerHTML='<div class="confirm"><b>¿Guardar la firma de '+esc(nom)+'?</b><p>Queda registrada con la fecha y hora de hoy, como firma posterior al cierre, y ya no se podrá cambiar.</p><div class="row"><button type="button" class="pri" data-act="firmapost">Sí, guardar y bloquear</button><button type="button" data-act="cancelconfirm">Cancelar</button></div></div>';return;}
@@ -498,7 +511,7 @@ function firmaPosterior(){var a=S.aud,cv=$("#sig"),nom=(($("#firmante")||{}).val
   new Promise(function(res){cv.toBlob(res,"image/png");}).then(function(b){return blobHash(b).then(function(h){var id="firma_"+a.id;return DB.put("blob",b,id).then(function(){
       a.firma={id:id,h:h};a.firmante=nom;a.firmaPosterior={fecha:ahora,firmante:nom,h:h,pendiente:!!(a.sync&&a.sync.aud)};return construirPDF(a);});});})
   .then(function(pdf){return DB.put("blob",pdf,"pdf_"+a.id);})
-  .then(function(){var n={id:uid(),auditId:a.id,texto:"Firma del auditado ("+nom+") registrada el "+fechaHora(ahora)+", posterior al cierre de la auditoría. Las respuestas y el % de cumplimiento no cambian. Se adjunta en evidencias el PDF con la firma.",
+  .then(function(){var n={id:uid(),auditId:a.id,texto:"Firma del auditado ("+nom+") registrada el "+fechaHora(ahora)+", posterior al cierre de la auditoría. Las respuestas y el % de cumplimiento no cambian. El PDF de la auditoría se reemplazó por la versión firmada.",
       autor:a.meta.evaluador||"",fecha:ahora,carpeta:a.formato.carpeta,formato:a.formato.nombre,quien:a.meta.funcionario||a.meta.servicio,dispositivo:S.cfg.dispositivo,synced:false};
     return DB.put("notas",n).then(function(){S.notas.push(n);return guardarAud(a);});})
   .then(function(){toast("Firma guardada y bloqueada.",3500);vVer();if(online())sincronizar();})
@@ -565,6 +578,7 @@ function construirPDF(a){
   return chain.then(function(){if(y>H-58){doc.addPage();head();y=26;}y+=6;var bw=(W-2*M-10)/2;
     return (a.firma?blobData(a.firma.id):Promise.resolve(null)).then(function(im){
       if(im){var s=Math.min(bw/im.w,28/im.h);doc.addImage(im.data,"PNG",M,y,im.w*s,im.h*s,undefined,"FAST");}
+      else{doc.setFont("helvetica","bold");doc.setFontSize(11);doc.setTextColor(90);doc.text("PENDIENTE DE FIRMA",M+bw/2,y+18,{align:"center"});doc.setTextColor(0);}
       y+=30;doc.setDrawColor(0);doc.line(M,y,M+bw,y);doc.line(M+bw+10,y,W-M,y);
       doc.setFont("helvetica","bold");doc.setFontSize(9);doc.text("Firma del auditado",M,y+4.5);doc.text("Firma del auditor(a)",M+bw+10,y+4.5);
       doc.setFont("helvetica","normal");doc.text(a.firmante||m.funcionario||"",M,y+9);doc.text(m.evaluador||"",M+bw+10,y+9);
@@ -597,8 +611,8 @@ function sincronizar(){if(S.syncing||!S.cfg)return;if(!online()){toast("Sin cone
       return p1.then(function(){a.sync.ok=true;a.sync.fecha=new Date().toISOString();return guardarAud(a);});}).catch(function(e){err=e;});});
   S.auds.filter(function(a){return a.firmaPosterior&&a.firmaPosterior.pendiente;}).forEach(function(a0){chain=chain.then(function(){if(err)return;var a=S.auds.find(function(x){return x.id===a0.id;});
       if(!a.sync||!a.sync.ok)return;setProg("Subiendo firma posterior…",100);
-      return DB.get("blob",a.firma.id).then(function(b){return b?b64(b).then(function(d){return post({action:"archivo",auditId:a.id,nombre:"firma_auditado.png",mime:"image/png",data:d});}):null;})
-        .then(function(){return DB.get("blob","pdf_"+a.id);}).then(function(b){return b?b64(b).then(function(d){return post({action:"archivo",auditId:a.id,nombre:"PDF con firma del auditado.pdf",mime:"application/pdf",data:d});}):null;})
+      var fd;return DB.get("blob",a.firma.id).then(function(b){return b?b64(b):null;}).then(function(d){fd=d;return DB.get("blob","pdf_"+a.id);}).then(function(b){return b64(b);})
+        .then(function(pd){return post({action:"pdfFirmado",auditId:a.id,pdf:pd,firma:fd});}).then(function(r){if(r&&r.pdfUrl)a.sync.pdfUrl=r.pdfUrl;})
         .then(function(){a.firmaPosterior.pendiente=false;a.sync.files[a.firma.id]=true;return guardarAud(a);});}).catch(function(e){err=e;});});
   notas.forEach(function(n){chain=chain.then(function(){if(err)return;return post({action:"nota",nota:n}).then(function(){n.synced=true;paso("Notas subidas");return DB.put("notas",n);});}).catch(function(e){err=e;});});
   chain=chain.then(function(){if(err)return;return subirPlanes();}).catch(function(e){err=e;});
@@ -624,7 +638,13 @@ function formatoDe(r){if(!S.conf)return null;return S.conf.formatos.find(functio
 function metaDe(r){var f=formatoDe(r),u=f?umbral(f):null;return u!==null?u:metaGeneral();}
 function bajoMeta(r){return r.pct!==null&&r.pct!==undefined&&r.pct!==""&&Number(r.pct)<metaDe(r);}
 function descargarDatos(){return fetch(S.cfg.url+(S.cfg.url.indexOf("?")>=0?"&":"?")+"action=datos&clave="+encodeURIComponent(S.cfg.clave),{method:"GET",redirect:"follow"})
-  .then(function(r){return r.json();}).then(function(j){if(!j.ok)throw new Error(j.error||"Respuesta inválida");S.datos=j;return DB.put("kv",j,"datos");});}
+  .then(function(r){return r.json();}).then(function(j){if(!j.ok)throw new Error(j.error||"Respuesta inválida");S.datos=j;return DB.put("kv",j,"datos").then(quitarBorradasEnDrive);});}
+/* Quita del equipo las copias de auditorías que ya se subieron y luego se borraron de Drive (pruebas o borradores eliminados) */
+function borradaEnDrive(a){if(!S.datos||!S.datos.auditorias||a.estado!=="finalizada"||!a.sync||!a.sync.aud||!a.sync.fecha||!S.datos.generado)return false;if(String(S.datos.generado)<=String(a.sync.fecha))return false;
+  return !S.datos.auditorias.some(function(x){return String(x.id)===String(a.id);});}
+function quitarBorradasEnDrive(){var bs=S.auds.filter(borradaEnDrive),chain=Promise.resolve();bs.forEach(function(a){var ids=(a.fotos||[]).map(function(p){return p.id;}).concat(["pdf_"+a.id]).concat(a.firma?[a.firma.id]:[]);
+    chain=chain.then(function(){return Promise.all(ids.map(function(id){return DB.del("blob",id);}));}).then(function(){return DB.del("aud",a.id);});});
+  return chain.then(function(){if(bs.length){S.auds=S.auds.filter(function(a){return bs.indexOf(a)<0;});if(S.view==="inicio")render();}});}
 function subirPlanes(){var ids=Object.keys(S.planesPend||{}),chain=Promise.resolve();
   ids.forEach(function(id){chain=chain.then(function(){return post({action:"plan",plan:S.planesPend[id]}).then(function(){var p=S.planesPend[id];delete S.planesPend[id];
     if(S.datos){S.datos.planes=(S.datos.planes||[]).filter(function(x){return x.id!==id;});S.datos.planes.push(p);}return DB.put("kv",S.planesPend,"planesPend");});});});
@@ -662,6 +682,7 @@ function filtrar(rows,ign){var F=S.fil||{};return rows.filter(function(r){
   if(F.carpeta&&r.carpeta!==F.carpeta)return false;if(F.tipo&&r.tipo!==F.tipo)return false;if(F.formato&&r.formato!==F.formato)return false;
   if(ign!=="mes"){if(F.mes&&r.mes!==F.mes)return false;}else{if(F.desde&&r.mes<F.desde)return false;if(F.hasta&&r.mes>F.hasta)return false;}
   var fe=String(r.fecha||"").slice(0,10);if(F.fdesde&&fe<F.fdesde)return false;if(F.fhasta&&fe>F.fhasta)return false;
+  if(F.firma==="Pendientes de firma"&&!firmaEstado(r).pendiente)return false;
   if(F.evaluado&&r.evaluado!==F.evaluado)return false;if(F.evaluador&&r.evaluador!==F.evaluador)return false;return true;});}
 function fechaF(campo,etq){var v=(S.fil||{})[campo]||"";return '<label class="f">'+esc(etq)+'<input type="date" data-fil="'+campo+'" value="'+esc(v)+'"></label>';}
 function selF(campo,etq,vals,fmt){var v=(S.fil||{})[campo]||"";return '<label class="f">'+esc(etq)+'<select data-fil="'+campo+'"><option value="">Todos</option>'+
@@ -674,8 +695,8 @@ function filtrosHtml(rows,rango){var base=rows,F=S.fil||{};var meses=unicos(base
   var carps={};((S.conf&&S.conf.formatos)||[]).forEach(function(f){carps[f.carpeta]=1;});unicos(base,"carpeta").forEach(function(c){carps[c]=1;});
   return '<section class="panel"><div class="filtros">'+selF("carpeta","Servicio",Object.keys(carps).sort())+selF("tipo","Tipo de auditoría",tipos)+selF("formato","Lista de chequeo",fmts)+
     (rango?selF("desde","Desde",meses,mesTxt)+selF("hasta","Hasta",meses,mesTxt):selF("mes","Mes",meses,mesTxt))+fechaF("fdesde","Fecha desde")+fechaF("fhasta","Fecha hasta")+
-    selF("evaluado","Evaluado / área",unicos(base,"evaluado"))+selF("evaluador","Auditor(a)",unicos(base,"evaluador"))+'</div>'+
-    ((F.carpeta||F.tipo||F.formato||F.mes||F.desde||F.hasta||F.fdesde||F.fhasta||F.evaluado||F.evaluador)?'<div class="row"><button type="button" class="ghost" data-act="limpiarfil">Quitar filtros</button></div>':'')+'</section>';}
+    selF("evaluado","Evaluado / área",unicos(base,"evaluado"))+selF("firma","Firma",["Pendientes de firma"])+selF("evaluador","Auditor(a)",unicos(base,"evaluador"))+'</div>'+
+    ((F.carpeta||F.tipo||F.formato||F.mes||F.desde||F.hasta||F.fdesde||F.fhasta||F.evaluado||F.evaluador||F.firma)?'<div class="row"><button type="button" class="ghost" data-act="limpiarfil">Quitar filtros</button></div>':'')+'</section>';}
 function sinDatosHtml(){return S.datos?'':'<div class="empty">Aún no se ha descargado el registro de Drive. Toque <b>Sincronizar</b> en la pestaña Auditar con conexión a internet. Mientras tanto se muestran solo las auditorías de esta tablet.</div>';}
 function cabecera(t,sub){return '<section style="display:flex;flex-direction:column;gap:6px"><h2>'+esc(sub)+'</h2><h1>'+esc(t)+'</h1>'+
   (S.datos?'<p class="small muted">Datos de Drive al '+esc(fechaHora(S.datos.generado))+' · se actualizan al sincronizar</p>':'')+'</section>';}
@@ -694,14 +715,14 @@ function vRegistro(){var todas=filasRegistro(),rows=filtrar(todas),hall=todosHal
           (hs.length?'<div class="list">'+hs.map(function(h){return '<div class="li"><div class="main"><b>'+esc(h.n)+'. '+esc(h.texto)+'</b><span class="small muted">'+(h.area&&h.area!=="General"?esc(h.area)+' · ':'')+esc(h.resultado)+(h.obs?' · '+esc(h.obs):'')+'</span></div></div>';}).join("")+'</div>':'<p class="small muted">Sin no conformidades.</p>')+
           (r.obsGeneral?'<p class="small"><b>Observaciones generales:</b> '+esc(r.obsGeneral)+'</p>':'')+
           (bajo?'<p class="small"><b>Plan de mejora:</b> '+(p?esc(p.estado||"Abierto")+(p.factor?' · '+esc(p.factor):''):'sin registrar')+'</p>':'')+
-          (function(){var est=firmaEstado(r);return est.firmada?'<p class="small"><b>Firma del auditado:</b> '+esc(est.txt)+'</p>':'';})()+
+          (function(){var est=firmaEstado(r);return est.firmada?'<p class="small"><b>Firma del auditado:</b> '+esc(est.txt)+'</p>':(est.pendiente?'<p class="small" style="color:#8a3b00"><b>Firma del auditado: pendiente.</b> Use el botón Agregar firma del auditado.</p>':'');})()+
           '<div class="row">'+(function(){var la=S.auds.find(function(x){return x.id===r.id&&x.estado==="finalizada";}),est=firmaEstado(r),h='';
             if(la)h+='<button type="button" class="pri" data-act="ver" data-id="'+esc(r.id)+'">'+(la.firma||est.firmada?'Ver auditoría completa':'Agregar firma del auditado')+'</button>';
             else if(r.local)h+='<button type="button" class="pri" data-act="ver" data-id="'+esc(r.id)+'">Ver auditoría completa</button>';
             else if(r.enDrive&&!est.firmada)h+='<button type="button" data-act="firmareg" data-id="'+esc(r.id)+'">Agregar firma del auditado</button>';return h;})()+(r.pdf?'<a class="btn" href="'+esc(r.pdf)+'" target="_blank" rel="noopener">Abrir PDF con fotos y firmas</a>':'')+
           (r.evid?'<a class="btn" href="'+esc(r.evid)+'" target="_blank" rel="noopener">Fotos en Drive</a>':'')+
           (bajo?'<button type="button" data-act="irplan" data-id="'+esc(r.id)+'">Plan de mejora</button>':'')+'</div></div>';}
-      return '<div class="li"><div class="main"><h3>'+esc(r.formato)+'</h3><div class="row small muted"><span>'+esc(fechaCO(r.fecha))+'</span><span>'+esc(r.evaluado||"—")+'</span><span>Auditor: '+esc(r.evaluador||"—")+'</span>'+chip+'</div></div>'+
+      return '<div class="li"><div class="main"><h3>'+esc(r.formato)+'</h3><div class="row small muted"><span>'+esc(fechaCO(r.fecha))+'</span><span>'+esc(r.evaluado||"—")+'</span><span>Auditor: '+esc(r.evaluador||"—")+'</span>'+chip+(firmaEstado(r).pendiente?'<span class="chip warn">Pendiente de firma</span>':'')+'</div></div>'+
         '<span class="pct">'+sem(r.pct,false)+'</span><button type="button" data-act="regsel" data-id="'+esc(r.id)+'" aria-expanded="'+sel+'">'+(sel?'Cerrar':'Detalle')+'</button>'+det+'</div>';}).join("")+'</div>'
       :'<div class="empty">No hay auditorías con estos filtros.</div>')+'</section>';}
 
@@ -1034,6 +1055,7 @@ function borrarLocal(){var host=$("#confirmLocal");if(S.confirm!=="borrarlocal")
   S.notas.forEach(function(n){chain=chain.then(function(){return DB.del("notas",n.id);});});
   chain.then(function(){S.auds=[];S.notas=[];toast("Auditorías de la tablet borradas.");go("ajustes");});}
 function accionVistas(act,b){
+  if(act==="verpendfirma"){S.fil={firma:"Pendientes de firma"};S.regSel=null;go("registro");return true;}
   if(act==="firmareg"){S.firmaReg=filasRegistro().find(function(x){return x.id===b.dataset.id;});go("firmar");return true;}
   if(S.view==="firmar"){if(act==="limpiarfirma"){initSig();return true;}if(act==="firmaregok"){firmaRegistro();return true;}if(act==="firmaregno"){S.firmaReg=null;go("registro");return true;}if(act==="cancelconfirm"){S.confirm=null;$("#confirmHost").innerHTML="";return true;}}
   if(act==="regsel"){S.regSel=S.regSel===b.dataset.id?null:b.dataset.id;vRegistro();var el=b.closest(".li");return true;}
