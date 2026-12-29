@@ -135,6 +135,13 @@ table.ind td.n{text-align:right;white-space:nowrap} table.ind th.n{text-align:ri
 .gscroll{overflow-x:auto} .gscroll svg{display:block}
 .evo{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
 .evo>div{border:1px solid var(--line);border-radius:8px;padding:10px 10px 4px} .evo h4{margin:0 0 2px;font-size:14px;display:flex;justify-content:space-between} .evo h4 span{font-variant-numeric:tabular-nums}
+.cen{border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;min-width:100%}
+.cen th,.cen td{border:1px solid var(--line);padding:6px 5px;text-align:center}
+.cen th.v{height:150px;vertical-align:bottom;font-size:12px;min-width:44px}.cen th.v span{display:inline-block;writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap}
+.cen td.nm,.cen th.nm{text-align:left;white-space:nowrap;font-weight:bold;position:sticky;left:0;background:var(--card,#fff);z-index:1}
+.cen td.z{color:#aaa}.cen td.ok{background:#2d2d2d;color:#fff;font-weight:bold}.cen td.casi{font-weight:bold;outline:2px solid #2d2d2d;outline-offset:-3px}
+.cen td.tot,.cen th.tot{font-weight:bold;background:#e7e6e6;color:#111}.cen tr.cero td.nm{font-weight:normal;font-style:italic;color:#777}
+.avisoTope{border:2px solid #2d2d2d;border-radius:10px;padding:10px 12px;margin-top:6px;font-size:15px}.avisoTope.full{background:#2d2d2d;color:#fff}
 :root{--sv:#2e7d32;--sa:#f2c300;--sn:#ef6c00;--sr:#d43f4f}
 .sem{display:inline-flex;align-items:baseline;gap:6px;padding:3px 10px;border-radius:999px;font-weight:bold;white-space:nowrap;font-variant-numeric:tabular-nums;border:1px solid}
 .sem small{font-weight:normal;font-size:12px}
@@ -342,7 +349,7 @@ function vAuditar(){var a=S.aud,f=a.formato,m=a.meta;var esFunc=f.tipo==="Funcio
       '<label class="f">Fecha (automática)<input value="'+esc(fechaCO(m.fecha))+'" readonly></label>'+
       '<label class="f">Hora de inicio (automática)<input value="'+esc(m.horaInicio)+'" readonly></label>'+
       '<label class="f"><span>Evaluador <b>*</b></span><select id="mEval" data-meta="evaluador">'+opcionesPersonal("auditor",m.evaluador)+'</select></label>'+
-      '<label class="f"><span>'+esc(etiqueta(f))+(esFunc?' <b>*</b>':'')+'</span><select id="mFunc" data-meta="funcionario">'+opcionesPersonal("auditado",m.funcionario)+'</select></label>'+
+      '<label class="f"><span>'+esc(etiqueta(f))+(esFunc?' <b>*</b>':'')+'</span><select id="mFunc" data-meta="funcionario">'+opcionesPersonal("auditado",m.funcionario)+'</select><div id="avisoTope"></div></label>'+
       '<label class="f">Servicio auditado<input id="mServ" data-meta="servicio" list="dlServ" value="'+esc(m.servicio)+'"></label>'+
       (f.campos||[]).map(function(c,ix){return campoHtml(c,ix,m);}).join("")+'</div><datalist id="dlServ">'+serviciosSugeridos().map(function(s){return '<option value="'+esc(s)+'">';}).join("")+'</datalist></section>'+
     (f.columnas.length>1?'<div class="tabs" role="tablist" id="tabs"></div>':'')+
@@ -352,7 +359,7 @@ function vAuditar(){var a=S.aud,f=a.formato,m=a.meta;var esFunc=f.tipo==="Funcio
     '<section class="panel"><h3>Firma del auditado</h3><label class="f">Nombre de quien firma<input id="firmante" value="'+esc(a.firmante||m.funcionario||"")+'"></label>'+
       '<canvas class="sig" id="sig"></canvas><div class="row"><button type="button" data-act="limpiarfirma">Borrar trazo</button><span class="small muted">La firma queda fija al finalizar.</span></div></section>'+
     '<div id="confirmHost"></div><section class="row"><button type="button" class="danger" data-act="descartar">Eliminar este borrador</button></section>';
-  renderTabs();renderItems();renderThumbs(-1,-1);dock();initSig();}
+  renderTabs();renderItems();renderThumbs(-1,-1);dock();initSig();avisoTope();}
 function renderTabs(){var host=$("#tabs");if(!host)return;var r=resumen(S.aud);
   host.innerHTML=r.cols.map(function(x,c){var fuera=S.aud.formato.totalAreas&&S.aud.formato.totalAreas.length&&S.aud.formato.totalAreas.indexOf(x.col)<0;
     return '<button type="button" role="tab" class="tab" aria-selected="'+(c===S.area)+'" data-act="area" data-c="'+c+'"><b>'+esc(x.col)+'</b><small>'+(x.pend?x.pend+" pendientes":"Completa")+' · '+fmtPct(x.pct)+(fuera?' · no suma al total':'')+'</small></button>';}).join("");}
@@ -795,7 +802,7 @@ function graficasHtml(rows,D){var gran=S.gran||"semana";
       return '<div class="gfila"><span>'+esc(x.texto)+' <small>· '+esc(x.formato)+'</small></span><div class="barra"><i class="sg" style="width:'+Math.max(4,x.veces/mx*100)+'%"></i></div><b>'+x.veces+'</b></div>';}).join("")+'</div></section>':'');}
 function vIndicadores(){var todas=filasRegistro(),rows=filtrar(todas),D=datosIndicadores(rows);
   app.innerHTML=cabecera("Indicadores de cumplimiento","Para presentar resultados")+sinDatosHtml()+filtrosHtml(todas)+
-    '<section class="panel"><h3>Informe en PDF</h3><p class="small muted">'+((S.fil||{}).evaluado?'Informe de '+esc(S.fil.evaluado)+' con gráficas, análisis, detalle de auditorías y hallazgos.':'Elija un médico en "Evaluado / área" para su informe individual. Sin elegir, sale el informe general con una página por cada médico.')+' Use también Mes, Fecha desde / hasta, Servicio o Tipo para acotarlo.</p><div class="row"><button type="button" class="pri" data-act="informe"'+(D.n?'':' disabled')+'>Generar informe en PDF</button></div></section>'+
+    '<section class="panel"><h3>Informe en PDF</h3><p class="small muted">'+((S.fil||{}).evaluado?'Informe de '+esc(S.fil.evaluado)+' con gráficas, análisis, detalle de auditorías y hallazgos.':'Elija un médico en "Evaluado / área" para su informe individual. Sin elegir, sale el informe general con una página por cada médico.')+' Use también Mes, Fecha desde / hasta, Servicio o Tipo para acotarlo.</p><div class="row"><button type="button" class="pri" data-act="informe"'+(D.n?'':' disabled')+'>Generar informe en PDF</button></div></section>'+censoHtml()+
     '<section class="kpis"><div class="kpi"><span>Auditorías</span><b>'+D.n+'</b></div><div class="kpi"><span>Cumplimiento promedio</span><b>'+sem(D.prom)+'</b></div>'+
     '<div class="kpi"><span>Bajo la meta ('+fmtPct(metaGeneral())+')</span><b>'+D.bajos+'</b></div><div class="kpi"><span>Planes sin cerrar</span><b>'+D.abiertos+'</b></div></section>'+
     (D.n?graficasHtml(rows,D)+'<h2 style="margin-top:8px">Tablas</h2>'+tablaInd("Por tipo de auditoría","Tipo",agrupa(rows,function(r){return r.tipo;}))+tablaInd("Por servicio","Servicio",D.servicio)+tablaInd("Por mes","Mes",D.mes,mesTxt)+tablaInd("Por lista de chequeo","Lista de chequeo",D.lista)+tablaInd("Por evaluado o área","Evaluado / área",D.evaluado)+tablaInd("Por auditor(a)","Auditor(a)",D.auditor)+
@@ -890,6 +897,57 @@ function informePDF(){
     nombreArch="Informe de auditoría - general - "+periodo;}
   pie();doc.save(nombreArch.replace(/[\\/:*?"<>|]/g,"-")+".pdf");toast("Informe descargado.");}
 
+
+/* ===================== Censo de auditorías por médico y tope ===================== */
+function topeLista(){var t=S.conf&&S.conf.tope;return (t===undefined||t===null||t==="")?3:Number(t);}
+function censoPeriodo(){var F=S.fil||{};if(F.mes||F.fdesde||F.fhasta)return null;return hoyISO().slice(0,7);}
+function censoDatos(){var todas=filasRegistro(),mesAct=censoPeriodo(),rows=filtrar(todas).filter(function(r){return !mesAct||r.mes===mesAct;});
+  var F=S.fil||{},meds={},listas={},n={};
+  ((S.conf&&S.conf.personal)||[]).forEach(function(p){if(p.auditado&&!F.evaluado)meds[p.nombre]=1;});
+  rows.forEach(function(r){var m=r.evaluado||"—",l=r.formato;if(!l)return;meds[m]=1;listas[l]=r.carpeta||"";var k=m+"||"+l;n[k]=(n[k]||0)+1;});
+  var L=Object.keys(listas).sort(function(a,b){return (listas[a]+a).localeCompare(listas[b]+b,"es");}),M=Object.keys(meds);
+  var tot=function(m){return L.reduce(function(s,l){return s+(n[m+"||"+l]||0);},0);};
+  M.sort(function(a,b){return tot(b)-tot(a)||a.localeCompare(b,"es");});
+  return {rows:rows,L:L,M:M,n:n,tot:tot,carp:listas,periodo:mesAct?mesTxt(mesAct):periodoTxt(rows)};}
+function corto(l){return String(l).replace(/^Consulta · /,"").replace(/^Hospitalización · /,"").replace(/^Hospitalización/,"Hx");}
+function censoHtml(){var C=censoDatos(),tp=topeLista();
+  var h='<section class="panel"><h3>Censo de auditorías por médico</h3><p class="small muted">Periodo: <b>'+esc(C.periodo||"—")+'</b>'+(censoPeriodo()?' (mes en curso; cambie Mes o Fecha desde / hasta para otro periodo)':'')+
+    '. Tope: <b>'+(tp>0?tp+' por médico y por lista al mes':'sin tope')+'</b> (se cambia en la hoja, pestaña Configuración, celda B11). Casilla negra = tope alcanzado; con borde = le falta 1.</p>';
+  if(!C.L.length)return h+'<p class="muted">No hay auditorías en este periodo.</p></section>';
+  var grupos=[];C.L.forEach(function(l){var g=/^Hospitalizaci/.test(l)?"Hospitalización":"Consulta";if(!grupos.length||grupos[grupos.length-1].g!==g)grupos.push({g:g,n:0});grupos[grupos.length-1].n++;});
+  h+='<div class="tw"><table class="cen"><thead><tr><th class="nm" rowspan="2">Médico</th>'+grupos.map(function(g){return '<th colspan="'+g.n+'">'+g.g+'</th>';}).join("")+'<th class="tot" rowspan="2">Total</th></tr><tr>'+
+    C.L.map(function(l){return '<th class="v" title="'+esc(l)+'"><span>'+esc(corto(l))+'</span></th>';}).join("")+'</tr></thead><tbody>'+
+    C.M.map(function(m){var t=C.tot(m);return '<tr'+(t?'':' class="cero"')+'><td class="nm">'+esc(m)+'</td>'+C.L.map(function(l){var v=C.n[m+"||"+l]||0;
+      var cl=!v?"z":(tp>0&&v>=tp?"ok":(tp>0&&v===tp-1?"casi":""));return '<td class="'+cl+'" title="'+esc(m+" · "+l+": "+v+(tp>0?" de "+tp:""))+'">'+(v?v+(tp>0&&v>=tp?" ✓":""):"·")+'</td>';}).join("")+'<td class="tot">'+t+'</td></tr>';}).join("")+
+    '</tbody><tfoot><tr><td class="nm">Total por lista</td>'+C.L.map(function(l){return '<td class="tot">'+C.M.reduce(function(s,m){return s+(C.n[m+"||"+l]||0);},0)+'</td>';}).join("")+'<td class="tot">'+C.rows.length+'</td></tr></tfoot></table></div>';
+  var llenos=[];C.M.forEach(function(m){C.L.forEach(function(l){var v=C.n[m+"||"+l]||0;if(tp>0&&v>=tp)llenos.push(m+" · "+corto(l)+" ("+v+")");});});
+  if(llenos.length)h+='<p class="small"><b>Ya tienen el tope:</b> '+esc(llenos.join(" · "))+'</p>';
+  return h+'<div class="row"><button type="button" class="pri" data-act="censopdf">Censo en PDF</button><button type="button" data-act="censotxt">Copiar lista para WhatsApp</button></div></section>';}
+function censoTexto(){var C=censoDatos(),tp=topeLista(),t=["*Censo de auditorías por médico*","Periodo: "+C.periodo,"Total: "+C.rows.length+" auditorías",""];
+  C.M.forEach(function(m){var tot=C.tot(m);if(!tot)return;t.push("*"+m+"* – "+tot);C.L.forEach(function(l){var v=C.n[m+"||"+l]||0;if(v)t.push("• "+l+": "+v+(tp>0&&v>=tp?" (tope)":""));});t.push("");});
+  var sin=C.M.filter(function(m){return !C.tot(m);});if(sin.length)t.push("*Sin auditorías en el periodo:* "+sin.join(", ")+".");return t.join("\n");}
+function copiarCenso(){var tx=censoTexto();(navigator.clipboard?navigator.clipboard.writeText(tx):Promise.reject()).then(function(){toast("Lista copiada. Péguela en WhatsApp.");})
+  .catch(function(){var ta=document.createElement("textarea");ta.value=tx;document.body.appendChild(ta);ta.select();try{document.execCommand("copy");toast("Lista copiada.");}catch(e){toast("No se pudo copiar.");}ta.remove();});}
+function censoPDF(){if(!window.jspdf){toast("No cargó el generador de PDF. Abra la app con internet.");return;}var C=censoDatos(),tp=topeLista();if(!C.L.length){toast("No hay auditorías en este periodo.");return;}
+  var doc=new window.jspdf.jsPDF({unit:"mm",format:"letter",orientation:"landscape"}),W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight(),M=10;
+  doc.setFillColor(45,45,45);doc.rect(0,0,W,18,"F");try{doc.setFillColor(255,255,255);doc.rect(M-1,1,18,16,"F");doc.addImage("data:image/png;base64,"+LOGO_B64,"PNG",M,1.5,15,15);}catch(e){}
+  doc.setTextColor(255);doc.setFont("helvetica","bold");doc.setFontSize(10);doc.text("UNIVERSIDAD DEL TOLIMA",M+20,7.5);doc.setFont("helvetica","normal");doc.setFontSize(9);doc.text("Hospital Veterinario Bernardino Rodríguez Urrea — Auditoría y Control Interno",M+20,12.5);
+  doc.setTextColor(0);doc.setFont("helvetica","bold");doc.setFontSize(15);doc.text("Censo de auditorías por médico",M,28);doc.setFont("helvetica","normal");doc.setFontSize(9);
+  doc.text("Periodo: "+C.periodo+"   ·   Total: "+C.rows.length+" auditorías   ·   Tope: "+(tp>0?tp+" por médico y lista al mes (casilla negra = tope alcanzado)":"sin tope"),M,34);
+  var head=[["Médico"].concat(C.L.map(corto)).concat(["Total"])],body=C.M.map(function(m){return [m].concat(C.L.map(function(l){var v=C.n[m+"||"+l]||0;return v?(tp>0&&v>=tp?v+" TOPE":String(v)):"·";})).concat([String(C.tot(m))]);});
+  body.push(["Total por lista"].concat(C.L.map(function(l){return String(C.M.reduce(function(s,m){return s+(C.n[m+"||"+l]||0);},0));})).concat([String(C.rows.length)]));
+  var cw=(W-2*M-42-14)/C.L.length,cs={0:{cellWidth:42,halign:"left",fontStyle:"bold"}};cs[C.L.length+1]={cellWidth:14,fontStyle:"bold",fillColor:[231,230,230]};
+  doc.autoTable({startY:38,head:head,body:body,theme:"grid",margin:{left:M,right:M},styles:{font:"helvetica",fontSize:C.L.length>12?7:8.5,halign:"center",valign:"middle",cellPadding:1.4,lineColor:[150,150,150]},
+    headStyles:{fillColor:[64,64,64],textColor:255,fontSize:C.L.length>12?6.5:7.5,valign:"bottom"},columnStyles:cs,
+    didParseCell:function(d){if(d.section!=="body")return;var last=d.row.index===body.length-1;if(last){d.cell.styles.fillColor=[231,230,230];d.cell.styles.fontStyle="bold";return;}
+      if(/TOPE/.test(d.cell.raw)){d.cell.styles.fillColor=[45,45,45];d.cell.styles.textColor=255;d.cell.styles.fontStyle="bold";}else if(d.cell.raw==="·")d.cell.styles.textColor=[170,170,170];}});
+  doc.setFontSize(7.5);doc.setTextColor(100);doc.text("Auditoría y Control Interno · HVUT · Generado el "+fechaCO(hoyISO()),M,H-6);
+  doc.save(("Censo de auditorías - "+C.periodo).replace(/[\\/:*?"<>|]/g,"-")+".pdf");toast("Censo descargado.");}
+/* Aviso al auditar: cuántas lleva este médico de esta lista en el mes */
+function avisoTope(){var host=$("#avisoTope");if(!host||!S.aud)return;var a=S.aud,m=a.meta.funcionario,tp=topeLista();if(!m||!(tp>0)){host.innerHTML="";return;}
+  var mes=String(a.meta.fecha||hoyISO()).slice(0,7),f=a.formato,v=filasRegistro().filter(function(r){return r.id!==a.id&&r.evaluado===m&&r.mes===mes&&(r.formatoId===f.id||r.formato===f.nombre);}).length;
+  host.innerHTML=v>=tp?'<div class="avisoTope full"><b>Tope alcanzado:</b> '+esc(m)+' ya tiene '+v+' auditoría'+(v===1?'':'s')+' de esta lista en '+esc(mesTxt(mes))+' (tope '+tp+'). Considere auditar otra lista u otro médico.</div>'
+    :(v>0?'<div class="avisoTope">'+esc(m)+' lleva '+v+' de '+tp+' auditorías de esta lista en '+esc(mesTxt(mes))+'.'+(v===tp-1?' <b>Esta sería la última del tope.</b>':'')+'</div>':'');}
 /* ===================== Planes de mejora ===================== */
 function vPlanes(){var todas=filasRegistro(),rows=filtrar(todas).filter(bajoMeta),est=(S.fil||{}).estado||"",hall=todosHallazgos(),porId={};hall.forEach(function(h){if(h.resultado!=="Cumple")(porId[h.id]=porId[h.id]||[]).push(h);});
   rows=rows.filter(function(r){var p=planDe(r.id),e=p?(p.estado||"Abierto"):"Sin plan";return !est||est===e;});
@@ -1066,6 +1124,7 @@ function accionVistas(act,b){
   if(act==="excel"){exportarExcel();return true;}
   if(act==="excelres"){exportarResumen();return true;}
   if(act==="informe"){informePDF();return true;}
+  if(act==="censopdf"){censoPDF();return true;}if(act==="censotxt"){copiarCenso();return true;}
   if(act==="borrarlocal"){borrarLocal();return true;}
   if(act==="cancelconfirm2"){S.confirm=null;var h=$("#confirmLocal");if(h)h.innerHTML="";return true;}
   return false;}
@@ -1091,7 +1150,7 @@ document.addEventListener("click",function(e){var nv=e.target.closest("[data-nav
   if(act==="descartar"){if(S.confirm!=="del"){S.confirm="del";$("#confirmHost").innerHTML='<div class="confirm"><b>¿Eliminar este borrador?</b><p>Se borran sus respuestas y fotos. Solo los borradores se pueden eliminar.</p><div class="row"><button type="button" class="danger" data-act="descartar">Sí, eliminar</button><button type="button" data-act="cancelconfirm">Cancelar</button></div></div>';$("#confirmHost").scrollIntoView({block:"center"});return;}
     var a=S.aud;Promise.all((a.fotos||[]).map(function(x){return DB.del("blob",x.id);})).then(function(){return DB.del("aud",a.id);}).then(function(){S.auds=S.auds.filter(function(x){return x.id!==a.id;});S.aud=null;toast("Borrador eliminado");go("inicio");});return;}});
 document.addEventListener("input",function(e){var t=e.target;if(S.view!=="auditar"||!S.aud||S.aud.estado==="finalizada")return;
-  if(t.dataset.meta){S.aud.meta[t.dataset.meta]=t.value;if(t.dataset.meta==="funcionario"){var fi=$("#firmante");if(fi&&!S.aud.firmante)fi.value=t.value;}guardarBorrador();}
+  if(t.dataset.meta){S.aud.meta[t.dataset.meta]=t.value;if(t.dataset.meta==="funcionario"){var fi=$("#firmante");if(fi&&!S.aud.firmante)fi.value=t.value;avisoTope();}guardarBorrador();}
   else if(t.dataset.extra){S.aud.meta.extra=S.aud.meta.extra||{};S.aud.meta.extra[t.dataset.extra]=t.value;guardarBorrador();}
   else if(t.dataset.obs){S.aud.obs[t.dataset.obs]=t.value;guardarBorrador();}
   else if(t.dataset.colitem){S.aud.colItem=S.aud.colItem||{};S.aud.colItem[t.dataset.colitem]=t.value;guardarBorrador();}
